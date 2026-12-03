@@ -715,13 +715,14 @@ export async function adminArticles(options: {
   if (options.category) filter.category = options.category;
   if (options.authorId) filter.author = options.authorId;
   if (options.q) filter.headline = new RegExp(escapeRegex(options.q), "i");
-  const sort = options.sort === "oldest"
-    ? { createdAt: 1 as const }
-    : options.sort === "updated"
-      ? { updatedAt: -1 as const }
-      : options.sort === "published"
-        ? { publishedAt: -1 as const, createdAt: -1 as const }
-        : { createdAt: -1 as const };
+  const sort: Record<string, 1 | -1> =
+    options.sort === "oldest"
+      ? { createdAt: 1 }
+      : options.sort === "updated"
+        ? { updatedAt: -1 }
+        : options.sort === "published"
+          ? { publishedAt: -1, createdAt: -1 }
+          : { createdAt: -1 };
   const limit = 20;
   const [docs, total] = await Promise.all([
     Article.find(filter).sort(sort).skip((page - 1) * limit).limit(limit).populate(cardPopulate).lean(),
