@@ -1,0 +1,48 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-ink: #12151a;
+  --color-ink-soft: #1c2128;
+  --color-paper: #f4f1eb;
+  --color-card: #fffcf8;
+  --color-signal: #C10907;
+  --color-signal-dark: #870605;
+  --color-line: #e3dcd1;
+  --color-muted: #5d6470;
+  --font-sans: var(--font-hindi), var(--font-dm), ui-sans-serif, sans-serif;
+  --font-serif: var(--font-newsreader), Georgia, serif;
+  --font-devanagari: var(--font-hindi-serif), var(--font-newsreader), Georgia, serif;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { background: var(--color-paper); color: var(--color-ink); }
+::selection { background: #C10907; color: white; }
+:focus-visible { outline: 2px solid #C10907; outline-offset: 2px; }
+a { text-underline-offset: 2px; }
+
+.story { font-size: 1.125rem; line-height: 1.8; }
+.story p { margin: 0 0 1.05rem; }
+.story h1, .story h2, .story h3, .story h4, .story h5, .story h6 { font-family: var(--font-newsreader), var(--font-hindi-serif), Georgia, serif; line-height: 1.25; color: #12151a; }
+.story h1 { font-size: 2rem; margin: 1.6rem 0 0.7rem; }
+.story h2 { font-size: 1.7rem; margin: 1.8rem 0 0.6rem; }
+.story h3 { font-size: 1.4rem; margin: 1.4rem 0 0.45rem; }
+.story h4 { font-size: 1.2rem; margin: 1.2rem 0 0.4rem; }
+.story h5, .story h6 { font-size: 1.05rem; margin: 1rem 0 0.35rem; }
+.story a { color: #C10907; text-decoration: underline; }
+.story blockquote { margin: 1.2rem 0; border-left: 3px solid #C10907; padding: 0.15rem 0 0.15rem 1rem; color: #3c424b; font-style: italic; }
+.story ul { margin: 0 0 1rem 1.25rem; list-style: disc; }
+.story ol { margin: 0 0 1rem 1.25rem; list-style: decimal; }
+.story img, .story iframe { width: 100%; margin: 1rem 0; }
+.story iframe { aspect-ratio: 16 / 9; border: 0; }
+
+.ticker-track { display: flex; width: max-content; animation: ticker 42s linear infinite; }
+.ticker:hover .ticker-track, .ticker:focus-within .ticker-track { animation-play-state: paused; }
+@keyframes ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) {
+  .ticker-track { animation: none; }
+  html { scroll-behavior: auto; }
+}
+
+.editor[contenteditable="true"]:empty:before { content: attr(data-placeholder); color: #8b8176; }
+.editor[contenteditable="true"] { outline: none; }
