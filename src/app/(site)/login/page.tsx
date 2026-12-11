@@ -5,7 +5,7 @@ export const metadata = { title: "Sign in", robots: { index: false, follow: fals
 export default function Page() {
   return (
     <div className="mx-auto flex max-w-6xl justify-center px-4 py-12">
-      <LoginForm showDevHint={process.env.NODE_ENV !== "production"} />
+      <LoginForm />
     </div>
   );
 }

@@ -59,7 +59,8 @@ export function ArticleView({
       <JsonLd data={jsonLd} />
       <JsonLd data={{ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: crumbs.map((item, index) => ({ "@type": "ListItem", position: index + 1, name: item.name, item: item.href ? absoluteUrl(item.href) : undefined })) }} />
       <div>
-        {preview ? <p className="mb-4 bg-amber-100 px-3 py-2 text-sm">Preview. This story is not on the public site unless its status is published.</p> : null}
+        {preview && article.status !== "published" ? <p className="mb-4 rounded-lg border border-signal bg-[#fff1f1] px-4 py-3 text-sm font-semibold text-signal">This is only a preview. Readers cannot see it. Status is {(article.status || "draft").replace(/_/g, " ")}. Go back to the editor and press Publish now.</p> : null}
+        {preview && article.status === "published" ? <p className="mb-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">This story is live on the website.</p> : null}
         <Breadcrumbs items={crumbs} />
         {article.category ? <p className="mt-4 text-xs font-semibold tracking-[0.16em] text-signal uppercase">{categoryLabel(article.category, lang)}</p> : null}
         <h1 className={`mt-2 text-4xl leading-[1.12] md:text-5xl ${headlineFont(article.headline)}`}>{article.headline}</h1>

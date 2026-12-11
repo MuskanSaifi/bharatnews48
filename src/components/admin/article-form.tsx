@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-img-element */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { listMediaAction, saveArticleAction } from "@/server/actions";
 import { RichEditor } from "@/components/admin/editor";
@@ -94,6 +94,8 @@ export function ArticleForm({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [status, setStatus] = useState(article?.status || "draft");
+  const noticeRef = useRef<HTMLDivElement>(null);
   const [media, setMedia] = useState<ImageMeta[]>([]);
   const [picker, setPicker] = useState<"featured" | "gallery" | null>(null);
   const parents = categories.filter((category) => !category.parentId);
@@ -103,17 +105,54 @@ export function ArticleForm({
   const canReview = can(role, "news.review");
 
   const payload = useMemo(() => ({ ...form, tags: tags.split(",").map((tag) => tag.trim()).filter(Boolean) }), [form, tags]);
+  const storyLength = form.content.replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim().length;
+  const publishGaps = [
+    form.headline.trim().length < 5 ? "Write a headline of at least 5 characters." : "",
+    form.excerpt.trim().length < 10 ? "Write a short description of at least 10 characters." : "",
+    storyLength < 40 ? "Write the full story in the editor. A heading alone is not enough." : "",
+    !form.categoryId ? "Choose a category in this sidebar." : "",
+  ].filter(Boolean);
+
+  useEffect(() => {
+    if (article?.status) setStatus(article.status);
+  }, [article?.status]);
+
+  function showNotice(nextError: string, nextMessage = "") {
+    setError(nextError);
+    setMessage(nextMessage);
+    noticeRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
 
   async function submit(intent: ArticleInput["intent"]) {
-    setPending(true);
     setError("");
+    setMessage("");
+    if (intent === "publish" || intent === "schedule" || intent === "approve") {
+      const gaps = [...publishGaps];
+      if (intent === "schedule" && !form.scheduledAt) gaps.push("Pick a future date and time, then press Schedule.");
+      if (gaps.length) {
+        showNotice(`Not published. ${gaps.join(" ")}`);
+        return;
+      }
+    }
+    if (intent === "submit" && !window.confirm("Send for review does not put the story on the website. Continue?")) return;
+    setPending(true);
     const result = await saveArticleAction({ ...payload, intent });
     setPending(false);
     if (!result.ok) {
-      setError(result.error);
+      showNotice(`Not published. ${result.error}`);
       return;
     }
-    setMessage(result.message || "Saved");
+    const nextStatus =
+      intent === "publish" ? "published"
+      : intent === "submit" ? "pending_review"
+      : intent === "approve" ? "approved"
+      : intent === "schedule" ? "scheduled"
+      : intent === "archive" ? "archived"
+      : intent === "reject" ? "rejected"
+      : intent === "correction" ? "draft"
+      : status;
+    setStatus(nextStatus);
+    showNotice("", result.message || "Saved");
     if (result.data?.id && !form.id) router.replace(`/admin/news/${result.data.id}`);
     else router.refresh();
   }
@@ -149,8 +188,30 @@ export function ArticleForm({
     setPicker(null);
   }
 
+  const live = status === "published";
+  const statusTitle =
+    status === "published" ? "Live on the website"
+    : status === "pending_review" ? "Not on the website. Pending review is not publish."
+    : status === "approved" ? "Not on the website. Approved still needs Publish now."
+    : status === "scheduled" ? "Not live yet. It appears at the scheduled time."
+    : status === "archived" ? "Removed from the website."
+    : status === "rejected" ? "Not on the website. This story was rejected."
+    : "Not on the website. This is a private draft.";
+  const statusBody = live
+    ? "Readers can see it on the homepage, in its category, and on its own story page."
+    : publishGaps.length
+      ? publishGaps.join(" ")
+      : "Press the red Publish now button. Save draft, Send for review, and Approve do not make it public.";
+
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+    <div className="grid gap-4">
+      <div ref={noticeRef} className={`rounded-2xl px-4 py-3 ${live ? "bg-emerald-700 text-white" : "border border-signal bg-[#fff1f1] text-signal"}`}>
+        <p className="text-sm font-bold">{error || (message && !live ? message : statusTitle)}</p>
+        <p className={`mt-1 text-sm ${live ? "text-white/85" : "text-ink"}`}>{error ? "Fix the items above, then press Publish now again." : statusBody}</p>
+        {live && form.slug ? <a className="mt-2 inline-block text-sm font-semibold underline" href={`/news/${form.slug}`} target="_blank" rel="noreferrer">Open the live story</a> : null}
+      </div>
+      {message && !error ? <p className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700" role="status">{message}</p> : null}
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
       <div className="grid gap-4">
         <label data-tour="headline" className="text-sm font-semibold">Headline
           <input disabled={seoOnly} value={form.headline} onChange={(event) => setForm({ ...form, headline: event.target.value })} className="mt-1 w-full border border-line px-3 py-2 font-serif text-2xl" />
@@ -186,67 +247,105 @@ export function ArticleForm({
         </div>
         </div>
       </div>
-      <aside data-tour="sidebar" className="grid h-fit gap-3 border border-line bg-white p-4">
-        <p className="text-sm">Status: <strong>{article?.status || "draft"}</strong>{article?.isSample ? " · sample" : ""}</p>
-        {error ? <p className="text-sm text-signal" role="alert">{error}</p> : null}
-        {message ? <p className="text-sm text-emerald-700" role="status">{message}</p> : null}
-        <label className="text-sm">Language
-          <select disabled={seoOnly} value={form.language} onChange={(event) => setForm({ ...form, language: event.target.value as "hi" | "en" })} className="mt-1 w-full border border-line px-2 py-2">
-            <option value="hi">Hindi</option><option value="en">English</option>
-          </select>
-        </label>
-        <label className="text-sm">Category
-          <select disabled={seoOnly} value={form.categoryId} onChange={(event) => setForm({ ...form, categoryId: event.target.value, subcategoryId: "" })} className="mt-1 w-full border border-line px-2 py-2">
-            <option value="">Select</option>
-            {parents.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-          </select>
-        </label>
-        <label className="text-sm">Subcategory
-          <select disabled={seoOnly} value={form.subcategoryId} onChange={(event) => setForm({ ...form, subcategoryId: event.target.value })} className="mt-1 w-full border border-line px-2 py-2">
-            <option value="">None</option>
-            {children.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-          </select>
-        </label>
-        <label className="text-sm">State<input disabled={seoOnly} list="states" value={form.state} onChange={(event) => setForm({ ...form, state: event.target.value })} className="mt-1 w-full border border-line px-2 py-2" /></label>
-        <label className="text-sm">City<input disabled={seoOnly} list="cities" value={form.city} onChange={(event) => setForm({ ...form, city: event.target.value })} className="mt-1 w-full border border-line px-2 py-2" /></label>
-        <datalist id="states">{states.map((state) => <option key={state} value={state} />)}</datalist>
-        <datalist id="cities">{cities.map((city) => <option key={city} value={city} />)}</datalist>
-        {can(role, "news.edit") ? (
-          <label className="text-sm">Reporter
-            <select value={form.authorId} onChange={(event) => setForm({ ...form, authorId: event.target.value })} className="mt-1 w-full border border-line px-2 py-2">
-              <option value="">Myself</option>
-              {authors.map((author) => <option key={author.id} value={author.id}>{author.name}</option>)}
+      <aside data-tour="sidebar" className="grid h-fit gap-4 rounded-2xl border border-line bg-card p-4 shadow-[0_16px_40px_rgba(18,21,26,0.06)] lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="text-[11px] font-bold tracking-[0.16em] text-muted uppercase">Desk</p>
+            <p className="font-serif text-2xl capitalize">{status.replace(/_/g, " ")}</p>
+          </div>
+          {article?.isSample ? <span className="rounded-full bg-amber-100 px-2 py-1 text-[11px] font-bold">Sample</span> : null}
+        </div>
+        <section className="grid gap-3">
+          <p className="text-[11px] font-bold tracking-[0.16em] text-muted uppercase">Where it belongs</p>
+          <label className="text-sm font-semibold">Language
+            <select disabled={seoOnly} value={form.language} onChange={(event) => setForm({ ...form, language: event.target.value as "hi" | "en" })} className="mt-1 w-full rounded-lg border border-line bg-white px-2 py-2 font-normal">
+              <option value="hi">Hindi</option><option value="en">English</option>
             </select>
           </label>
-        ) : null}
-        <label className="text-sm">Tags<input disabled={seoOnly} value={tags} onChange={(event) => setTags(event.target.value)} className="mt-1 w-full border border-line px-2 py-2" /></label>
-        <label className="text-sm">SEO title <span className="text-muted">{form.seoTitle.length}/70</span><input value={form.seoTitle} maxLength={70} onChange={(event) => setForm({ ...form, seoTitle: event.target.value })} className="mt-1 w-full border border-line px-2 py-2" /></label>
-        <label className="text-sm">SEO description <span className="text-muted">{form.seoDescription.length}/160</span><textarea value={form.seoDescription} maxLength={200} onChange={(event) => setForm({ ...form, seoDescription: event.target.value })} className="mt-1 w-full border border-line px-2 py-2" /></label>
-        <label className="text-sm">Focus keyword<input value={form.focusKeyword} onChange={(event) => setForm({ ...form, focusKeyword: event.target.value })} className="mt-1 w-full border border-line px-2 py-2" /></label>
-        <label className="text-sm">Canonical URL<input value={form.canonicalUrl} onChange={(event) => setForm({ ...form, canonicalUrl: event.target.value })} className="mt-1 w-full border border-line px-2 py-2" /></label>
-        {form.focusKeyword ? <p className="text-xs text-muted">{form.headline.toLowerCase().includes(form.focusKeyword.toLowerCase()) ? "Focus keyword is in the headline." : "Focus keyword is not in the headline."}</p> : null}
-        {canPublish || canReview ? (
-          <div data-tour="flags" className="grid grid-cols-2 gap-2 text-sm">
-            {(["isFeatured", "isBreaking", "isTrending", "isEditorsPick"] as const).map((key) => (
-              <label key={key} className="flex items-center gap-2"><input type="checkbox" checked={form[key]} onChange={(event) => setForm({ ...form, [key]: event.target.checked })} />{key.replace("is", "")}</label>
-            ))}
+          <label className="text-sm font-semibold">Category
+            <select disabled={seoOnly} value={form.categoryId} onChange={(event) => setForm({ ...form, categoryId: event.target.value, subcategoryId: "" })} className="mt-1 w-full rounded-lg border border-line bg-white px-2 py-2 font-normal">
+              <option value="">Select</option>
+              {parents.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+            </select>
+            <span className="mt-1 block text-xs font-normal text-muted">Required before publish. This decides the section on the site.</span>
+          </label>
+          <label className="text-sm font-semibold">Subcategory
+            <select disabled={seoOnly} value={form.subcategoryId} onChange={(event) => setForm({ ...form, subcategoryId: event.target.value })} className="mt-1 w-full rounded-lg border border-line bg-white px-2 py-2 font-normal">
+              <option value="">None</option>
+              {children.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+            </select>
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="text-sm font-semibold">State<input disabled={seoOnly} list="states" value={form.state} onChange={(event) => setForm({ ...form, state: event.target.value })} className="mt-1 w-full rounded-lg border border-line bg-white px-2 py-2 font-normal" /></label>
+            <label className="text-sm font-semibold">City<input disabled={seoOnly} list="cities" value={form.city} onChange={(event) => setForm({ ...form, city: event.target.value })} className="mt-1 w-full rounded-lg border border-line bg-white px-2 py-2 font-normal" /></label>
           </div>
+          <datalist id="states">{states.map((state) => <option key={state} value={state} />)}</datalist>
+          <datalist id="cities">{cities.map((city) => <option key={city} value={city} />)}</datalist>
+          {can(role, "news.edit") ? (
+            <label className="text-sm font-semibold">Reporter
+              <select value={form.authorId} onChange={(event) => setForm({ ...form, authorId: event.target.value })} className="mt-1 w-full rounded-lg border border-line bg-white px-2 py-2 font-normal">
+                <option value="">Myself</option>
+                {authors.map((author) => <option key={author.id} value={author.id}>{author.name}</option>)}
+              </select>
+            </label>
+          ) : null}
+          <label className="text-sm font-semibold">Tags<input disabled={seoOnly} value={tags} onChange={(event) => setTags(event.target.value)} placeholder="election, delhi" className="mt-1 w-full rounded-lg border border-line bg-white px-2 py-2 font-normal" /></label>
+        </section>
+        <section className="grid gap-3 border-t border-line pt-4">
+          <div>
+            <p className="text-[11px] font-bold tracking-[0.16em] text-muted uppercase">Search</p>
+            <p className="mt-1 text-xs text-muted">Optional. Leave these empty and the headline is used on Google.</p>
+          </div>
+          <label className="text-sm font-semibold">SEO title <span className="font-normal text-muted">{form.seoTitle.length}/70</span><input value={form.seoTitle} maxLength={70} onChange={(event) => setForm({ ...form, seoTitle: event.target.value })} className="mt-1 w-full rounded-lg border border-line bg-white px-2 py-2 font-normal" /></label>
+          <label className="text-sm font-semibold">SEO description <span className="font-normal text-muted">{form.seoDescription.length}/160</span><textarea value={form.seoDescription} maxLength={200} onChange={(event) => setForm({ ...form, seoDescription: event.target.value })} className="mt-1 w-full rounded-lg border border-line bg-white px-2 py-2 font-normal" /></label>
+          <label className="text-sm font-semibold">Focus keyword<input value={form.focusKeyword} onChange={(event) => setForm({ ...form, focusKeyword: event.target.value })} className="mt-1 w-full rounded-lg border border-line bg-white px-2 py-2 font-normal" /><span className="mt-1 block text-xs font-normal text-muted">The main word this story should be found for.</span></label>
+          <label className="text-sm font-semibold">Canonical URL<input value={form.canonicalUrl} onChange={(event) => setForm({ ...form, canonicalUrl: event.target.value })} placeholder="Leave empty" className="mt-1 w-full rounded-lg border border-line bg-white px-2 py-2 font-normal" /><span className="mt-1 block text-xs font-normal text-muted">Only if this story was first published on another site.</span></label>
+          {form.focusKeyword ? <p className="text-xs text-muted">{form.headline.toLowerCase().includes(form.focusKeyword.toLowerCase()) ? "Focus keyword is in the headline." : "Focus keyword is not in the headline."}</p> : null}
+        </section>
+        {canPublish || canReview ? (
+          <section data-tour="flags" className="grid gap-2 border-t border-line pt-4">
+            <div>
+              <p className="text-[11px] font-bold tracking-[0.16em] text-muted uppercase">Homepage</p>
+              <p className="mt-1 text-xs text-muted">These ticks do nothing until the story is published.</p>
+            </div>
+            {([
+              ["isFeatured", "Featured", "Large story on the homepage"],
+              ["isBreaking", "Breaking", "Red breaking strip"],
+              ["isTrending", "Trending", "Trending list"],
+              ["isEditorsPick", "Editors' pick", "Editor's selection block"],
+            ] as const).map(([key, label, hint]) => (
+              <label key={key} className="flex items-start gap-2 rounded-lg border border-line bg-white px-3 py-2 text-sm">
+                <input type="checkbox" className="mt-1" checked={form[key]} onChange={(event) => setForm({ ...form, [key]: event.target.checked })} />
+                <span><span className="font-semibold">{label}</span><span className="block text-xs text-muted">{hint}</span></span>
+              </label>
+            ))}
+          </section>
         ) : null}
-        <label className="text-sm">Schedule (IST)<input type="datetime-local" value={form.scheduledAt} onChange={(event) => setForm({ ...form, scheduledAt: event.target.value })} className="mt-1 w-full border border-line px-2 py-2" /></label>
-        <label className="text-sm">Internal note<textarea value={form.editorNote} onChange={(event) => setForm({ ...form, editorNote: event.target.value })} className="mt-1 w-full border border-line px-2 py-2" /></label>
-        <label className="text-sm">Public correction<textarea value={form.publicCorrection} onChange={(event) => setForm({ ...form, publicCorrection: event.target.value })} className="mt-1 w-full border border-line px-2 py-2" /></label>
-        {canReview ? <label className="text-sm">Rejection reason<textarea value={form.rejectionReason} onChange={(event) => setForm({ ...form, rejectionReason: event.target.value })} className="mt-1 w-full border border-line px-2 py-2" /></label> : null}
-        <div data-tour="actions" className="grid gap-2">
-          <button type="button" disabled={pending} onClick={() => submit("save")} className="bg-ink px-3 py-2 text-sm font-semibold text-white">Save</button>
-          {!seoOnly && can(role, "news.submit") ? <button type="button" disabled={pending} onClick={() => submit("submit")} className="border border-ink px-3 py-2 text-sm">Submit for review</button> : null}
-          {canReview ? <button type="button" disabled={pending} onClick={() => submit("approve")} className="border px-3 py-2 text-sm">Approve</button> : null}
-          {canReview ? <button type="button" disabled={pending} onClick={() => submit("correction")} className="border px-3 py-2 text-sm">Request correction</button> : null}
-          {canReview ? <button type="button" disabled={pending} onClick={() => submit("reject")} className="border px-3 py-2 text-sm text-signal">Reject</button> : null}
-          {canPublish ? <button type="button" disabled={pending} onClick={() => submit("publish")} className="bg-signal px-3 py-2 text-sm font-semibold text-white">Publish</button> : null}
-          {can(role, "news.schedule") ? <button type="button" disabled={pending} onClick={() => submit("schedule")} className="border px-3 py-2 text-sm">Schedule</button> : null}
-          {can(role, "news.delete") ? <button type="button" disabled={pending} onClick={() => submit("archive")} className="border px-3 py-2 text-sm">Archive</button> : null}
-          {can(role, "news.delete.own") && !can(role, "news.delete") && article && ["draft", "rejected"].includes(article.status) ? <button type="button" disabled={pending} onClick={() => submit("archive")} className="border px-3 py-2 text-sm text-signal">Delete draft</button> : null}
-          {form.id ? <a className="text-center text-sm text-signal" href={`/admin/preview/${form.id}`} target="_blank" rel="noreferrer">Preview</a> : null}
+        <section className="grid gap-3 border-t border-line pt-4">
+          <p className="text-[11px] font-bold tracking-[0.16em] text-muted uppercase">Desk notes</p>
+          <label className="text-sm font-semibold">Schedule (IST)<input type="datetime-local" value={form.scheduledAt} onChange={(event) => setForm({ ...form, scheduledAt: event.target.value })} className="mt-1 w-full rounded-lg border border-line bg-white px-2 py-2 font-normal" /><span className="mt-1 block text-xs font-normal text-muted">Set a future time, then press Schedule. Publish ignores this and goes live now.</span></label>
+          <label className="text-sm font-semibold">Internal note<textarea value={form.editorNote} onChange={(event) => setForm({ ...form, editorNote: event.target.value })} className="mt-1 w-full rounded-lg border border-line bg-white px-2 py-2 font-normal" /><span className="mt-1 block text-xs font-normal text-muted">Only the newsroom sees this.</span></label>
+          <label className="text-sm font-semibold">Public correction<textarea value={form.publicCorrection} onChange={(event) => setForm({ ...form, publicCorrection: event.target.value })} className="mt-1 w-full rounded-lg border border-line bg-white px-2 py-2 font-normal" /><span className="mt-1 block text-xs font-normal text-muted">Shown on the story if a published fact is corrected.</span></label>
+          {canReview ? <label className="text-sm font-semibold">Rejection reason<textarea value={form.rejectionReason} onChange={(event) => setForm({ ...form, rejectionReason: event.target.value })} className="mt-1 w-full rounded-lg border border-line bg-white px-2 py-2 font-normal" /><span className="mt-1 block text-xs font-normal text-muted">Required only when you press Reject.</span></label> : null}
+        </section>
+        <div data-tour="actions" className="sticky bottom-0 grid gap-2 border-t border-line bg-card pt-3">
+          {canPublish ? <button type="button" disabled={pending} onClick={() => submit("publish")} className="rounded-lg bg-signal px-3 py-2.5 text-sm font-semibold text-white">{pending ? "Please wait…" : "Publish now"}</button> : null}
+          <button type="button" disabled={pending} onClick={() => submit("save")} className="rounded-lg bg-ink px-3 py-2.5 text-sm font-semibold text-white">Save draft</button>
+          <p className="text-xs text-muted">Save draft keeps it private. Only Publish now puts it on the website.</p>
+          <details className="rounded-lg border border-line bg-white px-3 py-2">
+            <summary className="cursor-pointer text-sm font-semibold">Team buttons. These do not publish.</summary>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {!seoOnly && can(role, "news.submit") ? <button type="button" disabled={pending} onClick={() => submit("submit")} className="rounded-lg border border-line bg-white px-3 py-2 text-sm">Send for review</button> : null}
+              {canReview ? <button type="button" disabled={pending} onClick={() => submit("approve")} className="rounded-lg border border-line bg-white px-3 py-2 text-sm">Approve</button> : null}
+              {canReview ? <button type="button" disabled={pending} onClick={() => submit("correction")} className="rounded-lg border border-line bg-white px-3 py-2 text-sm">Ask correction</button> : null}
+              {canReview ? <button type="button" disabled={pending} onClick={() => submit("reject")} className="rounded-lg border border-signal/30 bg-white px-3 py-2 text-sm text-signal">Reject</button> : null}
+              {can(role, "news.schedule") ? <button type="button" disabled={pending} onClick={() => submit("schedule")} className="rounded-lg border border-line bg-white px-3 py-2 text-sm">Schedule</button> : null}
+              {can(role, "news.delete") ? <button type="button" disabled={pending} onClick={() => submit("archive")} className="rounded-lg border border-line bg-white px-3 py-2 text-sm">Archive</button> : null}
+            </div>
+            <p className="mt-2 text-xs leading-5 text-muted">Send for review asks an editor to look. Approve accepts it but stays private. Ask correction sends it back. Reject stops it. Schedule waits for a future time. Archive removes a live story.</p>
+          </details>
+          {can(role, "news.delete.own") && !can(role, "news.delete") && article && ["draft", "rejected"].includes(article.status) ? <button type="button" disabled={pending} onClick={() => submit("archive")} className="rounded-lg border border-signal/30 px-3 py-2 text-sm text-signal">Delete draft</button> : null}
+          {form.id ? <a className="text-center text-sm font-semibold text-signal" href={`/admin/preview/${form.id}`} target="_blank" rel="noreferrer">Preview. Not the public page.</a> : null}
         </div>
       </aside>
       {picker ? (
@@ -264,6 +363,7 @@ export function ArticleForm({
           </div>
         </div>
       ) : null}
+    </div>
     </div>
   );
 }

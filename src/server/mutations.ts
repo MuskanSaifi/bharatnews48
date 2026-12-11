@@ -287,7 +287,16 @@ export async function saveArticle(input: ArticleInput): Promise<ActionResult<{ i
   }
   await writeAudit({ userId: user.id, actor: user.name || "", action: `article.${data.intent}`, entity: "article", entityId: String(doc._id) });
   refreshPublic(doc.slug);
-  return ok({ id: String(doc._id), slug: doc.slug }, "Story saved.");
+  const note =
+    data.intent === "publish" ? "Published. This story is live on the website."
+    : data.intent === "schedule" ? "Scheduled. It goes live at the chosen time."
+    : data.intent === "submit" ? "Sent for review. It is not public yet."
+    : data.intent === "approve" ? "Approved. Press Publish to put it on the website."
+    : data.intent === "archive" ? "Archived. It is off the website."
+    : data.intent === "reject" ? "Rejected and sent back."
+    : data.intent === "correction" ? "Sent back for correction."
+    : "Draft saved. It is not on the website yet.";
+  return ok({ id: String(doc._id), slug: doc.slug }, note);
 }
 
 export async function bulkArticleAction(ids: string[], action: "publish" | "archive" | "delete" | "restore") {

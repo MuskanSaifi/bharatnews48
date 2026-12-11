@@ -15,7 +15,11 @@ export async function StoryEditor({ id }: { id?: string }) {
   const authors = users.filter((user) => ["reporter", "editor", "admin", "superadmin"].includes(user.role));
   return (
     <div className="grid gap-4">
-      <h1 className="font-serif text-4xl">{article ? "Edit story" : "New story"}</h1>
+      <div>
+        <p className="text-xs font-bold tracking-[0.16em] text-signal uppercase">Story desk</p>
+        <h1 className="mt-1 font-serif text-4xl">{article ? "Edit story" : "New story"}</h1>
+        <p className="mt-2 max-w-2xl text-sm text-muted">Save keeps a private draft. The website shows the story only after Publish. Fill the headline, a short description, the full story, and a category first.</p>
+      </div>
       <ArticleForm
         article={article}
         categories={categories}
