@@ -930,6 +930,33 @@ export async function sitemapArticles() {
   return Article.find(visibleFilter()).sort({ publishedAt: -1 }).limit(5000).select("slug headline excerpt updatedAt publishedAt").lean();
 }
 
+export async function sitemapContent() {
+  await db();
+  const [articles, categories, pages, podcasts, authors, states, cities] = await Promise.all([
+    Article.find(visibleFilter()).sort({ publishedAt: -1 }).limit(5000).select("slug updatedAt publishedAt tags").lean(),
+    Category.find({ deletedAt: null }).select("slug updatedAt").lean(),
+    CmsPage.find({ status: "published", deletedAt: null }).select("slug updatedAt").lean(),
+    Podcast.find({ deletedAt: null, published: true }).select("updatedAt createdAt").lean(),
+    User.find({ deletedAt: null, active: { $ne: false }, slug: { $nin: [null, ""] }, role: { $in: ["reporter", "editor", "admin", "superadmin"] } }).select("slug updatedAt").lean(),
+    listLocations("state"),
+    listLocations("city"),
+  ]);
+  return {
+    articles: (articles as Loose[]).map((doc) => ({
+      slug: String(doc.slug || ""),
+      updatedAt: (doc.updatedAt as Date | string | null) || null,
+      publishedAt: (doc.publishedAt as Date | string | null) || null,
+      tags: Array.isArray(doc.tags) ? doc.tags.map(String).filter(Boolean) : [],
+    })),
+    categories: (categories as Loose[]).map((doc) => ({ slug: String(doc.slug || ""), updatedAt: (doc.updatedAt as Date | string | null) || null })),
+    pages: (pages as Loose[]).map((doc) => ({ slug: String(doc.slug || ""), updatedAt: (doc.updatedAt as Date | string | null) || null })),
+    podcasts: (podcasts as Loose[]).map((doc) => ({ id: sid(doc), updatedAt: (doc.updatedAt as Date | string | null) || (doc.createdAt as Date | string | null) || null })),
+    authors: (authors as Loose[]).map((doc) => ({ slug: String(doc.slug || ""), updatedAt: (doc.updatedAt as Date | string | null) || null })),
+    states,
+    cities,
+  };
+}
+
 export async function newsSitemapArticles() {
   await db();
   const since = new Date(Date.now() - 1000 * 60 * 60 * 48);
