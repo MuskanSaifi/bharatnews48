@@ -1,7 +1,11 @@
+import { PRODUCTION_SITE_URL } from "@/lib/constants";
 import type { Language } from "@/lib/types";
 
 export function siteUrl() {
-  return (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/$/, "");
+  const configured = (process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/$/, "");
+  const local = !configured || /localhost|127\.0\.0\.1/.test(configured);
+  if (local && process.env.NODE_ENV === "production") return PRODUCTION_SITE_URL;
+  return configured || "http://localhost:3000";
 }
 
 export function absoluteUrl(path: string) {

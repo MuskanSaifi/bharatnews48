@@ -20,8 +20,8 @@ export default async function HomePage() {
       <JsonLd data={{
         "@context": "https://schema.org",
         "@graph": [
-          { "@type": "Organization", name: settings.siteName, url: site, email: settings.contactEmail || undefined, logo: settings.logoUrl ? absoluteUrl(settings.logoUrl) : undefined },
-          { "@type": "WebSite", name: settings.siteName, url: site, inLanguage: ["hi", "en"], potentialAction: { "@type": "SearchAction", target: `${site}/search?q={search_term_string}`, "query-input": "required name=search_term_string" } },
+      { "@type": "NewsMediaOrganization", name: settings.siteName, url: site, email: settings.contactEmail || undefined, logo: settings.logoUrl ? absoluteUrl(settings.logoUrl) : undefined, sameAs: [settings.socials.facebook, settings.socials.instagram, settings.socials.youtube, settings.socials.twitter, settings.socials.whatsapp].filter(Boolean) },
+      { "@type": "WebSite", name: settings.siteName, url: site, inLanguage: ["hi", "en"], potentialAction: { "@type": "SearchAction", target: `${site}/search?q={search_term_string}`, "query-input": "required name=search_term_string" } },
         ],
       }} />
       <HomeView lang={lang} settings={settings} {...data} />

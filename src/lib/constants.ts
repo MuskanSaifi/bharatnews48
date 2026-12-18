@@ -168,6 +168,9 @@ export const CITIES: { name: string; slug: string; state: string }[] = [
   ["Srinagar", "srinagar", "Jammu and Kashmir"],
 ].map(([name, slug, state]) => ({ name, slug, state }));
 
+export const GOOGLE_SITE_VERIFICATION = "Pm8F-oArQzI_9IcX04bbRVturdPi1BUXxi2EmFRMDnk";
+export const PRODUCTION_SITE_URL = "https://bharatnews48.info";
+
 export function defaultSettings(): SettingsDTO {
   return {
     siteName: "Bharat News 48",
@@ -193,7 +196,7 @@ export function defaultSettings(): SettingsDTO {
       description: "Bharat News 48 publishes national, international, state and city news in Hindi and English.",
       keywords: "Bharat News 48, Hindi news, India news",
       ogImage: "",
-      googleVerification: "",
+      googleVerification: GOOGLE_SITE_VERIFICATION,
       bingVerification: "",
     },
     gaMeasurementId: "",

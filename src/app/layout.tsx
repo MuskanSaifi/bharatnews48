@@ -3,6 +3,7 @@ import { DM_Sans, Newsreader, Noto_Sans_Devanagari, Noto_Serif_Devanagari } from
 import Script from "next/script";
 import "./globals.css";
 import { getLang, getSettings } from "@/server/queries";
+import { GOOGLE_SITE_VERIFICATION } from "@/lib/constants";
 import { absoluteUrl, validGaId, validVerification } from "@/lib/utils";
 
 const dm = DM_Sans({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-dm", display: "swap" });
@@ -14,7 +15,7 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const settings = await getSettings();
-  const google = validVerification(settings.seo.googleVerification);
+  const google = validVerification(settings.seo.googleVerification) || GOOGLE_SITE_VERIFICATION;
   const bing = validVerification(settings.seo.bingVerification);
   return {
     metadataBase: new URL(absoluteUrl("/")),
@@ -23,16 +24,24 @@ export async function generateMetadata(): Promise<Metadata> {
     keywords: settings.seo.keywords ? settings.seo.keywords.split(",").map((item) => item.trim()) : undefined,
     applicationName: settings.siteName,
     authors: settings.editorName ? [{ name: settings.editorName }] : undefined,
+    robots: {
+      index: true,
+      follow: true,
+      googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
+    },
     openGraph: {
       type: "website",
+      locale: "hi_IN",
+      alternateLocale: ["en_IN"],
       siteName: settings.siteName,
       title: settings.seo.title || settings.siteName,
       description: settings.seo.description,
-      images: settings.seo.ogImage ? [{ url: settings.seo.ogImage }] : undefined,
+      url: absoluteUrl("/"),
+      images: settings.seo.ogImage ? [{ url: settings.seo.ogImage }] : [{ url: "/opengraph-image" }],
     },
     twitter: { card: "summary_large_image", title: settings.seo.title || settings.siteName, description: settings.seo.description },
     verification: {
-      google: google || undefined,
+      google,
       other: bing ? { "msvalidate.01": bing } : undefined,
     },
     icons: settings.faviconUrl ? { icon: settings.faviconUrl } : undefined,

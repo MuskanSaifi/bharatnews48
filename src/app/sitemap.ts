@@ -13,6 +13,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/videos",
     "/live",
     "/gallery",
+    "/podcast",
     "/states",
     "/cities",
   ].map((path) => ({ url: absoluteUrl(path || "/"), lastModified: new Date() }));
